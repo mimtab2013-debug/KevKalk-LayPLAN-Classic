@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>KevKalk LayPLAN Classic</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/OrbitControls.js"></script>
+
+<style>
+body{margin:0;overflow:hidden;background:#111;font-family:Arial;}
+#ui{
+position:absolute;
+top:15px;
+left:15px;
+background:#ffffffee;
+padding:15px;
+border-radius:10px;
+width:240px;
+}
+button,select{
+width:100%;
+margin:6px 0;
+padding:8px;
+border:none;
+border-radius:6px;
+background:#e5e5e5;
+}
+#info{
+position:absolute;
+bottom:15px;
+left:15px;
+background:#ffffffee;
+padding:12px;
+border-radius:10px;
+font-size:13px;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<b>Layher Blitz – LayPLAN</b>
+
+<select id="feld">
+<option value="2.57">Feld 2.57</option>
+<option value="2.07">Feld 2.07</option>
+<option value="1.57">Feld 1.57</option>
+<option value="1.09">Feld 1.09</option>
+<option value="0.73">Feld 0.73</option>
+</select>
+
+<button onclick="addField()">Feld hinzufügen</button>
+<button onclick="resetAll()">Reset</button>
+</div>
+
+<div id="info">
+<div id="mat"></div>
+<b>Gesamtgewicht: <span id="kg">0</span> kg</b>
+</div>
+
+<script>
+
+// ===== BASIC SETUP =====
+let scene=new THREE.Scene();
+scene.background=new THREE.Color(0x111111);
+
+let camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,1000);
+camera.position.set(6,4,10);
+
+let renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+let controls=new THREE.OrbitControls(camera,renderer.domElement);
+
+scene.add(new THREE.DirectionalLight(0xffffff,1));
+scene.add(new THREE.AmbientLight(0x888888));
+scene.add(new THREE.GridHelper(50,50));
+
+// ===== SYSTEM MASSE =====
+const scale=0.1;
+const systemWidth=0.73*scale;
+const frameHeight=2.0*scale;
+const tube=0.0483*scale;
+
+// ===== ZÄHLER =====
+let fieldIndex=0;
+let count={
+frames:0,
+decks:0,
+spindles:0,
+diagonals:0,
+rail:0
+};
+
+// ===== MATERIAL =====
+function steel(){
+return new THREE.MeshStandardMaterial({color:0xb0b0b0});
+}
+
+function tubeMesh(length){
+return new THREE.Mesh(
+new THREE.CylinderGeometry(tube,tube,length,16),
+steel()
+);
+}
+
+// ===== RAHMEN =====
+function createFrame(x){
+
+let group=new THREE.Group();
+
+let left=tubeMesh(frameHeight);
+left.position.set(0,frameHeight/2,-systemWidth/2);
+
+let right=tubeMesh(frameHeight);
+right.position.set(0,frameHeight/2,systemWidth/2);
+
+let bottom=tubeMesh(systemWidth);
+bottom.rotation.x=Math.PI/2;
+bottom.position.set(0,tube*2,0);
+
+let top=new THREE.Mesh(
+new THREE.BoxGeometry(0.05*scale,0.05*scale,systemWidth),
+steel()
+);
+top.position.set(0,frameHeight-0.025*scale,0);
+
+group.add(left,right,bottom,top);
+group.position.x=x;
+
+scene.add(group);
+count.frames++;
+}
+
+// ===== BELÄGE =====
+function createDecks(x,len){
+
+let width=0.32*scale;
+
+for(let i=0;i<2;i++){
+
+let deck=new THREE.Mesh(
+new THREE.BoxGeometry(len,0.04*scale,width),
+new THREE.MeshStandardMaterial({color:0x777777})
+);
+
+deck.position.set(
+x+len/2,
+frameHeight,
+(i===0?-width/2:width/2)
+);
+
+scene.add(deck);
+count.decks++;
+}
+}
+
+// ===== SPINDEL =====
+function createSpindles(x){
+
+for(let z of [-systemWidth/2,systemWidth/2]){
+
+let s=tubeMesh(0.6*scale);
+s.position.set(x,0.3*scale,z);
+scene.add(s);
+count.spindles++;
+}
+}
+
+// ===== GELÄNDER =====
+function createRail(x,len){
+
+for(let z of [-systemWidth/2,systemWidth/2]){
+
+let rail=tubeMesh(len);
+rail.rotation.z=Math.PI/2;
+rail.position.set(x+len/2,frameHeight+0.5*scale,z);
+scene.add(rail);
+count.rail++;
+}
+}
+
+// ===== DIAGONALE =====
+function createDiagonal(x,len){
+
+let length=Math.sqrt(len*len+frameHeight*frameHeight);
+let d=tubeMesh(length);
+
+d.rotation.z=Math.atan(frameHeight/len);
+d.position.set(x+len/2,frameHeight/2,-systemWidth/2);
+
+scene.add(d);
+count.diagonals++;
+}
+
+// ===== FELD =====
+function addField(){
+
+let len=parseFloat(document.getElementById("feld").value)*scale;
+let x=fieldIndex*len;
+
+createFrame(x);
+createSpindles(x);
+
+createFrame(x+len);
+createSpindles(x+len);
+
+createDecks(x,len);
+createRail(x,len);
+
+if(fieldIndex%2===0){
+createDiagonal(x,len);
+}
+
+fieldIndex++;
+updateInfo();
+}
+
+// ===== INFO =====
+function updateInfo(){
+
+let kg=
+count.frames*17.5+
+count.decks*19+
+count.spindles*4.5+
+count.diagonals*8+
+count.rail*7;
+
+document.getElementById("mat").innerHTML=
+"Rahmen: "+count.frames+"<br>"+
+"Beläge: "+count.decks+"<br>"+
+"Spindeln: "+count.spindles+"<br>"+
+"Diagonalen: "+count.diagonals+"<br>"+
+"Geländer: "+count.rail;
+
+document.getElementById("kg").innerText=kg.toFixed(1);
+}
+
+function resetAll(){
+location.reload();
+}
+
+function animate(){
+requestAnimationFrame(animate);
+renderer.render(scene,camera);
+}
+animate();
+
+</script>
+</body>
+</html>
